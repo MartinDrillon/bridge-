@@ -1,0 +1,66 @@
+version: 1
+
+# Couche 1 (table geometrique fixe) : aucune note musicale ici.
+# Correspondance physique iteMX2 (0..45) <-> Clavicore (1..84).
+toggle_sentinels:
+  itemx_pos: 11
+  enter_hid: F24
+  enter_scancode: 0x76
+  exit_hid: F23
+  exit_scancode: 0x6E
+  win_extended: false
+
+keys:
+  # Rangee 0 - main gauche (0..5) puis main droite (6..11)
+  - {itemx_pos: 0,  clavicore_pos: 25, hand: left,  row: 0, col: 0, bepo_label: "TAB",  role: play, music_hid: A, win_scancode: 0x1E, win_extended: false}
+  - {itemx_pos: 1,  clavicore_pos: 26, hand: left,  row: 0, col: 1, bepo_label: "à",    role: play, music_hid: B, win_scancode: 0x30, win_extended: false}
+  - {itemx_pos: 2,  clavicore_pos: 27, hand: left,  row: 0, col: 2, bepo_label: "b",    role: play, music_hid: C, win_scancode: 0x2E, win_extended: false}
+  - {itemx_pos: 3,  clavicore_pos: 28, hand: left,  row: 0, col: 3, bepo_label: "é",    role: play, music_hid: D, win_scancode: 0x20, win_extended: false}
+  - {itemx_pos: 4,  clavicore_pos: 29, hand: left,  row: 0, col: 4, bepo_label: ".",    role: play, music_hid: E, win_scancode: 0x12, win_extended: false}
+  - {itemx_pos: 5,  clavicore_pos: 30, hand: left,  row: 0, col: 5, bepo_label: "?",    role: play, music_hid: F, win_scancode: 0x21, win_extended: false}
+  - {itemx_pos: 6,  clavicore_pos: 31, hand: right, row: 0, col: 0, bepo_label: "k",    role: play, music_hid: G, win_scancode: 0x22, win_extended: false}
+  - {itemx_pos: 7,  clavicore_pos: 32, hand: right, row: 0, col: 1, bepo_label: "v",    role: play, music_hid: H, win_scancode: 0x23, win_extended: false}
+  - {itemx_pos: 8,  clavicore_pos: 33, hand: right, row: 0, col: 2, bepo_label: "l",    role: play, music_hid: I, win_scancode: 0x17, win_extended: false}
+  - {itemx_pos: 9,  clavicore_pos: 34, hand: right, row: 0, col: 3, bepo_label: "m",    role: play, music_hid: J, win_scancode: 0x24, win_extended: false}
+  - {itemx_pos: 10, clavicore_pos: 35, hand: right, row: 0, col: 4, bepo_label: "x",    role: play, music_hid: K, win_scancode: 0x25, win_extended: false}
+  - {itemx_pos: 11, clavicore_pos: 36, hand: right, row: 0, col: 5, bepo_label: "ç",    role: toggle_music_layer, music_hid: null, win_scancode: null, win_extended: false}
+
+  # Rangee 1 - main gauche (12..17) puis main droite (18..23)
+  - {itemx_pos: 12, clavicore_pos: 37, hand: left,  row: 1, col: 0, bepo_label: ",",    role: play, music_hid: L, win_scancode: 0x26, win_extended: false}
+  - {itemx_pos: 13, clavicore_pos: 38, hand: left,  row: 1, col: 1, bepo_label: "o",    role: play, music_hid: M, win_scancode: 0x32, win_extended: false}
+  - {itemx_pos: 14, clavicore_pos: 39, hand: left,  row: 1, col: 2, bepo_label: "u",    role: play, music_hid: N, win_scancode: 0x31, win_extended: false}
+  - {itemx_pos: 15, clavicore_pos: 40, hand: left,  row: 1, col: 3, bepo_label: "a",    role: play, music_hid: O, win_scancode: 0x18, win_extended: false}
+  - {itemx_pos: 16, clavicore_pos: 41, hand: left,  row: 1, col: 4, bepo_label: "i",    role: play, music_hid: P, win_scancode: 0x19, win_extended: false}
+  - {itemx_pos: 17, clavicore_pos: 42, hand: left,  row: 1, col: 5, bepo_label: "j",    role: play, music_hid: Q, win_scancode: 0x10, win_extended: false}
+  - {itemx_pos: 18, clavicore_pos: 43, hand: right, row: 1, col: 0, bepo_label: "g",    role: play, music_hid: R, win_scancode: 0x13, win_extended: false}
+  - {itemx_pos: 19, clavicore_pos: 44, hand: right, row: 1, col: 1, bepo_label: "t",    role: play, music_hid: S, win_scancode: 0x1F, win_extended: false}
+  - {itemx_pos: 20, clavicore_pos: 45, hand: right, row: 1, col: 2, bepo_label: "s",    role: play, music_hid: T, win_scancode: 0x14, win_extended: false}
+  - {itemx_pos: 21, clavicore_pos: 46, hand: right, row: 1, col: 3, bepo_label: "n",    role: play, music_hid: U, win_scancode: 0x16, win_extended: false}
+  - {itemx_pos: 22, clavicore_pos: 47, hand: right, row: 1, col: 4, bepo_label: "r",    role: play, music_hid: V, win_scancode: 0x2F, win_extended: false}
+  - {itemx_pos: 23, clavicore_pos: 48, hand: right, row: 1, col: 5, bepo_label: "f",    role: play, music_hid: W, win_scancode: 0x11, win_extended: false}
+
+  # Rangee 2 - main gauche (24..29) puis main droite (30..35)
+  - {itemx_pos: 24, clavicore_pos: 49, hand: left,  row: 2, col: 0, bepo_label: "w",    role: play, music_hid: X,  win_scancode: 0x2D, win_extended: false}
+  - {itemx_pos: 25, clavicore_pos: 50, hand: left,  row: 2, col: 1, bepo_label: "q",    role: play, music_hid: Y,  win_scancode: 0x15, win_extended: false}
+  - {itemx_pos: 26, clavicore_pos: 51, hand: left,  row: 2, col: 2, bepo_label: "y",    role: play, music_hid: Z,  win_scancode: 0x2C, win_extended: false}
+  - {itemx_pos: 27, clavicore_pos: 52, hand: left,  row: 2, col: 3, bepo_label: "è",    role: play, music_hid: N1, win_scancode: 0x02, win_extended: false}
+  - {itemx_pos: 28, clavicore_pos: 53, hand: left,  row: 2, col: 4, bepo_label: "p",    role: play, music_hid: N2, win_scancode: 0x03, win_extended: false}
+  - {itemx_pos: 29, clavicore_pos: 54, hand: left,  row: 2, col: 5, bepo_label: "ê",    role: play, music_hid: N3, win_scancode: 0x04, win_extended: false}
+  - {itemx_pos: 30, clavicore_pos: 55, hand: right, row: 2, col: 0, bepo_label: "'",    role: play, music_hid: N4, win_scancode: 0x05, win_extended: false}
+  - {itemx_pos: 31, clavicore_pos: 56, hand: right, row: 2, col: 1, bepo_label: "d",    role: play, music_hid: N5, win_scancode: 0x06, win_extended: false}
+  - {itemx_pos: 32, clavicore_pos: 57, hand: right, row: 2, col: 2, bepo_label: "h",    role: play, music_hid: N6, win_scancode: 0x07, win_extended: false}
+  - {itemx_pos: 33, clavicore_pos: 58, hand: right, row: 2, col: 3, bepo_label: "c",    role: play, music_hid: N7, win_scancode: 0x08, win_extended: false}
+  - {itemx_pos: 34, clavicore_pos: 59, hand: right, row: 2, col: 4, bepo_label: "z",    role: play, music_hid: N8, win_scancode: 0x09, win_extended: false}
+  - {itemx_pos: 35, clavicore_pos: 60, hand: right, row: 2, col: 5, bepo_label: "w",    role: play, music_hid: N9, win_scancode: 0x0A, win_extended: false}
+
+  # Rangee 3 - pouces gauche (36..40) puis droite (41..45)
+  - {itemx_pos: 36, clavicore_pos: 62, hand: left,  row: 3, col: 0, bepo_label: "LAlt",   role: play, music_hid: F13, win_scancode: 0x64, win_extended: false}
+  - {itemx_pos: 37, clavicore_pos: 63, hand: left,  row: 3, col: 1, bepo_label: "LCtrl",  role: play, music_hid: F14, win_scancode: 0x65, win_extended: false}
+  - {itemx_pos: 38, clavicore_pos: 64, hand: left,  row: 3, col: 2, bepo_label: "e",      role: play, music_hid: F15, win_scancode: 0x66, win_extended: false}
+  - {itemx_pos: 39, clavicore_pos: 65, hand: left,  row: 3, col: 3, bepo_label: "Lower",  role: play, music_hid: F16, win_scancode: 0x67, win_extended: false}
+  - {itemx_pos: 40, clavicore_pos: 66, hand: left,  row: 3, col: 4, bepo_label: "LShift", role: play, music_hid: F17, win_scancode: 0x68, win_extended: false}
+  - {itemx_pos: 41, clavicore_pos: 67, hand: right, row: 3, col: 0, bepo_label: "BspcG",  role: play, music_hid: F18, win_scancode: 0x69, win_extended: false}
+  - {itemx_pos: 42, clavicore_pos: 68, hand: right, row: 3, col: 1, bepo_label: "BspcD",  role: play, music_hid: F19, win_scancode: 0x6A, win_extended: false}
+  - {itemx_pos: 43, clavicore_pos: 69, hand: right, row: 3, col: 2, bepo_label: "Espace", role: play, music_hid: F20, win_scancode: 0x6B, win_extended: false}
+  - {itemx_pos: 44, clavicore_pos: 70, hand: right, row: 3, col: 3, bepo_label: "RShift", role: play, music_hid: F21, win_scancode: 0x6C, win_extended: false}
+  - {itemx_pos: 45, clavicore_pos: 71, hand: right, row: 3, col: 4, bepo_label: "RAlt",   role: play, music_hid: F22, win_scancode: 0x6D, win_extended: false}

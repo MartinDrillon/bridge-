@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clavicore-bridge"
+version = "0.1.0"
+description = "Compagnon PC Windows reliant iteMX2 (ZMK) et Clavicore (Raw HID, ADR-0033)"
+requires-python = ">=3.11"
+dependencies = ["hidapi", "PyYAML"]
+
+[project.scripts]
+clavicore-bridge = "clavicore_bridge.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
