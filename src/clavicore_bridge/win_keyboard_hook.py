@@ -12,7 +12,17 @@ import queue
 import sys
 import threading
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Mapping, Optional, Protocol, Set, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    Mapping,
+    Optional,
+    Protocol,
+    Set,
+    Tuple,
+)
 
 from .geometry import ToggleSentinels
 
@@ -153,7 +163,7 @@ WH_KEYBOARD_LL = 13
 HC_ACTION = 0
 WM_QUIT = 0x0012
 
-if sys.platform == "win32":  # pragma: no cover - plateforme réelle
+if TYPE_CHECKING:
     import ctypes
     from ctypes import wintypes
 
@@ -166,9 +176,34 @@ if sys.platform == "win32":  # pragma: no cover - plateforme réelle
             ("dwExtraInfo", ctypes.c_size_t),
         ]
 
+if sys.platform == "win32":  # pragma: no cover - plateforme réelle
+    import ctypes
+    from ctypes import wintypes
+
+    class KBDLLHOOKSTRUCT(ctypes.Structure):  # type: ignore[no-redef]
+        _fields_ = [
+            ("vkCode", wintypes.DWORD),
+            ("scanCode", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
 
 class WinKeyboardHook:
     """Thread dédié avec boucle `GetMessageW` et arrêt propre `WM_QUIT`."""
+
+    _filter: KeyboardFilterState
+    _queue: queue.SimpleQueue
+    _thread: threading.Thread | None
+    _ready: threading.Event
+    _thread_id: int | None
+    _hook_handle: Any
+    _proc_ref: Any
+    _error: BaseException | None
+    _user32: Any
+    _kernel32: Any
+    _hookproc_type: Any
 
     def __init__(self, filter_state: KeyboardFilterState, event_queue: "queue.SimpleQueue"):
         if sys.platform != "win32":  # pragma: no cover
@@ -190,7 +225,7 @@ class WinKeyboardHook:
     def _configure_api(self) -> None:  # pragma: no cover - Win32
         user32 = self._user32
         kernel32 = self._kernel32
-        self._hookproc_type = ctypes.WINFUNCTYPE(
+        self._hookproc_type = ctypes.WINFUNCTYPE(  # type: ignore[attr-defined]
             ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
         )
         user32.SetWindowsHookExW.restype = ctypes.c_void_p
@@ -294,7 +329,7 @@ class WinKeyboardHook:
                 WH_KEYBOARD_LL, self._proc_ref, module, 0
             )
             if not handle:
-                raise ctypes.WinError(ctypes.get_last_error())
+                raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined]
             self._hook_handle = handle
             self._ready.set()
             msg = wintypes.MSG()

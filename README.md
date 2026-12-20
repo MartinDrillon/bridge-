@@ -6,6 +6,11 @@ firmware ZMK) et le clavecin automatique **Clavicore** (`clavicore/`), via le
 protocole **USB Raw HID v1** défini par l'ADR-0033 (`VID 0xCAFE`, `PID 0x4012`,
 usage page `0xFF60`, usage `0x0061`, rapports 64 octets, positions `1..84`).
 
+Le cœur du paquet (CLI, protocole, parsing de `keymap.c`, tests) est validé
+également sous **Linux** (2026-12-20) ; seule la capture clavier temps réel
+(`WH_KEYBOARD_LL` : `run` en mode musique, `HOST_KBD`) reste **Windows
+uniquement** et échoue proprement (`RuntimeError`) hors Windows.
+
 👉 **Guide d'usage complet (en 1 geste, commandes CLI, dépannage) :
 [`docs/usage.md`](docs/usage.md).**
 
@@ -57,7 +62,7 @@ bridge/
 │   ├── keycode_commands.py    # résolution des cibles CLI/console depuis keymap.c + envoi one-shot
 │   ├── keymap_parser.py       # lecture de clavicore/.../keymap.c + keycode.h
 │   ├── runtime.py             # boucle temps réel hook -> KeyMapper -> HID + console interactive
-│   └── win_keyboard_hook.py   # WH_KEYBOARD_LL + filtre (soupape Ctrl/Alt/Win)
+│   └── win_keyboard_hook.py   # WH_KEYBOARD_LL + filtre (soupape Ctrl/Alt/Win) — Windows uniquement, RuntimeError ailleurs
 └── tests/                     # 91 tests (protocole, cohérence, mapper, runtime, CLI)
 ```
 
@@ -74,6 +79,18 @@ python -m clavicore_bridge keycodes            # keycodes assignés dans keymap.
 python -m clavicore_bridge send t_glob_up --dry-run   # envoi one-shot sans Clavicore
 ```
 
+### Sous Linux (validé 2026-12-20)
+
+```bash
+cd bridge
+python -m pytest -q                            # 91 passed
+python -m mypy src                             # 0 erreur
+PYTHONPATH=src python -m clavicore_bridge --help   # OK
+```
+
+La capture temps réel (`run` en mode musique, `HOST_KBD`) exige Windows :
+`WinKeyboardHook` lève un `RuntimeError` explicite hors Windows.
+
 Voir [`docs/usage.md`](docs/usage.md) pour le démarrage pas à pas (flash de
 l'iteMX2 via GitHub Actions, unique geste `ç` 350 ms), les 7 commandes CLI
 (`run`, `send`, `keycodes`, `inspect-keymap`, `monitor`, `status`, `bench`),
@@ -83,7 +100,7 @@ l'ajustement de `geometry.yaml` et le dépannage.
 
 ```powershell
 python -m pytest -v                 # 91 passed
-python -m ruff check src tests       # All checks passed
+python -m ruff check src tests       # 152 erreurs préexistantes (code 1), non corrigées au 2026-12-20
 python -m mypy src                  # Success: no issues found in 11 source files
 python -m compileall -q src tests   # OK
 $env:PYTHONPATH = "src"

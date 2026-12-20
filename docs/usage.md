@@ -386,7 +386,7 @@ positions `25..35, 37..48, 49..60, 62..71` ; toutes les autres positions
 ```powershell
 cd bridge
 python -m pytest -v                  # 91 passed
-python -m ruff check src tests       # All checks passed
+python -m ruff check src tests       # 152 erreurs préexistantes (code 1), non corrigées au 2026-12-20
 python -m mypy src                   # Success: no issues found in 11 source files
 python -m compileall -q src tests    # OK
 $env:PYTHONPATH = "src"
@@ -395,6 +395,18 @@ python -m clavicore_bridge keycodes --all           # OK
 python -m clavicore_bridge send t_glob_up --dry-run # OK
 python -m clavicore_bridge send cle_d re --dry-run  # OK
 ```
+
+Sous **Linux** (validé 2026-12-20), depuis `bridge/` :
+
+```bash
+python -m pytest -q                            # 91 passed
+python -m mypy src                             # 0 erreur
+PYTHONPATH=src python -m clavicore_bridge --help   # OK
+```
+
+La capture `WH_KEYBOARD_LL` de `run` (mode musique, `HOST_KBD`) reste
+**Windows uniquement** : `WinKeyboardHook` lève un `RuntimeError` explicite
+hors Windows.
 
 Avec le Clavicore branché, compléter par :
 
