@@ -61,8 +61,8 @@ bootloader, copier le `.uf2` sur le volume `XIAO-SENSE`).
 
 ### 2.2 Installer le compagnon PC (Windows, une seule fois)
 
-Prérequis : **Windows** (capture par `WH_KEYBOARD_LL`), **Python ≥ 3.11**
-(testé avec Python 3.13). Depuis la racine du dépôt :
+Prérequis : **Python ≥ 3.11** (testé avec Python 3.13/3.14). Depuis la
+racine du dépôt :
 
 ```powershell
 cd bridge
@@ -71,6 +71,22 @@ python -m pip install hidapi pyyaml
 
 (ou `python -m pip install -e .` pour disposer aussi de la commande
 `clavicore-bridge` installée ; sinon on passe par `python -m` ci-dessous).
+
+> **Sous Linux**, installer en plus le backend de capture clavier `evdev`
+> (extra Linux, import toléré absent) :
+> `python -m pip install -e '.[linux]'` (ou `python -m pip install evdev`).
+> L'accès à `/dev/input/event*` demande le groupe `input` :
+> `sudo usermod -aG input $USER` puis reconnexion (ou règle udev
+> `TAG+="uaccess"`). Sans cette permission, `run` affiche un message clair et
+> continue **sans capture**. Le pont Raw HID, lui, ouvre sous Linux le nœud
+> **`/dev/hidraw*`** (accessible via la règle udev `99-clavicore.rules`),
+> indépendamment du groupe `input`. Un **lanceur graphique** « Clavicore » démarre en
+> un clic UVI Workstation (Wine), le pont `run` (console bridge dans la
+> fenêtre) et la console PuTTY (port série auto-détecté VID
+> `0xCAFE`/PID `0x4012`) : installation de l'icône
+> (`python3 bridge/scripts/install_desktop.py`, sans sudo), fenêtre à 3
+> lignes, options du bridge mémorisées et journaux — voir
+> [`lanceur.md`](lanceur.md).
 
 ### 2.3 Lancer le pont (PowerShell, depuis `bridge/`)
 
@@ -86,6 +102,21 @@ Au démarrage, le pont ouvre le Clavicore en USB Raw HID
 branché, le pont tourne quand même et **tente une reconnexion toutes les
 1,0 s** (avec `GET_STATUS`) : branchez-le à chaud, aucune relance nécessaire.
 
+Sous **Linux**, le wheel `hidapi` backend **libusb** ne renseigne ni
+`usage_page` ni `usage` (`0`/`0`) et `open_path` échoue (`EACCES`) sur
+`/dev/bus/usb` : `hid_transport.py` garde la correspondance exacte
+(`VID 0xCAFE`, `PID 0x4012`, usage page `0xFF60`, usage `0x0061`) prioritaire,
+puis bascule sur le nœud **`/dev/hidraw*`** identifié par VID/PID et l'usage
+racine du descripteur HID (`0xFF60/0x0061`), sinon l'unique interface de ce
+VID/PID ; ouverture hidraw directe, trames de **64 o sans Report ID** (sous
+Windows, Report ID `0x00` en préfixe — inchangé).
+
+Journal USB de `run` : `[USB] Clavicore connecté` à l'ouverture initiale, puis
+`[USB] Clavicore reconnecté` / `[USB] Clavicore déconnecté, attente
+reconnexion...` ; si le port est indisponible, `[USB] Clavicore Raw HID
+indisponible: <raison>` n'est affiché qu'à la première occurrence ou quand la
+raison change (sans spam), le détail restant en `[verbose]` avec `--verbose`.
+
 Par défaut, `run` lit `config/geometry.yaml` dans `bridge/config/` et le
 keymap musical dans `clavicore/firmware/clavier/src/keymap.c` : **aucune
 option n'est nécessaire en usage normal**.
@@ -95,7 +126,7 @@ Options de `run` :
 ```powershell
 python -m clavicore_bridge run --dry-run        # sans Clavicore : affiche ce qui serait envoyé
 python -m clavicore_bridge run --start-active   # démarre directement en mode musique
-python -m clavicore_bridge run --verbose        # traces détaillées
+python -m clavicore_bridge run --verbose        # journal détaillé préfixé [verbose]
 python -m clavicore_bridge run --no-console     # désactive la console interactive
 python -m clavicore_bridge run --config-dir .\config --keymap ..\clavicore\firmware\clavier\src\keymap.c   # chemins explicites (rarement utile)
 ```
@@ -103,7 +134,17 @@ python -m clavicore_bridge run --config-dir .\config --keymap ..\clavicore\firmw
 **Console interactive** : dans un terminal interactif, `run` ouvre
 automatiquement une console (message `[console] active (help pour la liste
 des commandes)`) pour envoyer des keycodes/positions pendant que le pont
-tourne (détails § 4.2). `--no-console` la désactive.
+tourne (détails § 4.2). `--no-console` la désactive ; le lanceur graphique
+place le bridge dans un PTY pour l'utiliser depuis sa fenêtre (panneau
+« Console bridge »), tout en recopiant la sortie dans `bridge.log`.
+
+**Capture clavier Linux** : `run` écoute les claviers `/dev/input/event*`
+(backend `evdev`) et ne les grab qu'en mode musique (F24 → grab, F23 → sortie
+et purge puis ungrab à la relâche de F23 ou timeout court). Sans permission
+`/dev/input`, il affiche la commande `sudo usermod -aG input $USER` (puis
+reconnexion) et continue sans capture. Sous Windows, `WH_KEYBOARD_LL` reste
+inchangé et le tap court de `ç` (scan `0x2B`) est explicitement laissé passer
+dans tous les états.
 
 ### 2.4 Jouer
 
@@ -135,7 +176,7 @@ Toutes se lancent depuis `bridge/` avec `$env:PYTHONPATH="src"` puis
 | `keycodes` | Keycodes assignés dans `keymap.c` (positions directes + combos + `host_kbd`) | `python -m clavicore_bridge keycodes` · `keycodes --all` (ajoute les keycodes de `keycode.h` non assignés) · `keycodes --keymap <fichier>` |
 | `inspect-keymap` | Table `iteMX2 0..45 → Clavicore 1..84` croisée avec `keymap.c`, puis positions Clavicore hors iteMX2 accessibles par `send pos:N` | `python -m clavicore_bridge inspect-keymap` · `inspect-keymap --keymap <fichier> --config-dir <dossier>` |
 | `monitor` | Écoute en direct des trames entrantes (`PHYS_KEY_EVENTS`, `STATUS`, `PROTOCOL_ERROR`) avec traduction en positions | `python -m clavicore_bridge monitor` · `monitor --keymap <fichier> --config-dir <dossier>` (Ctrl+C pour quitter) |
-| `status` | Résumé `GET_STATUS` du Clavicore (flags, `host_kbd`, `maintenance`, `local_solenoids`, `usb_midi_out`, `keymap=84`, compteurs `virt`/`phys`) | `python -m clavicore_bridge status` |
+| `status` | Résumé `GET_STATUS` du Clavicore — **lecture seule** (n'envoie que `GET_STATUS`, ne laisse pas de notes actives) : flags, `host_kbd`, `maintenance`, `local_solenoids`, `usb_midi_out`, `keymap=84`, compteurs `virt`/`phys` | `python -m clavicore_bridge status` |
 | `bench` | 5 vérifications du banc de test ADR-0033 contre le Clavicore branché (connexion/`GET_STATUS` avec `keymap=84`, appui/relâche virtuel, `VIRT_RELEASE_ALL`, réception `PHYS_KEY_EVENTS`, `HOST_KBD` + refus VIRT + mauvaise version) | `python -m clavicore_bridge bench` · `bench --pos 40 --non-interactive` · `bench --timeout 3 --keymap <fichier> --config-dir <dossier>` (`--pos` : position Clavicore `1..84` testée, défaut 40) |
 
 Codes de sortie : `0` = OK, `2` = erreur de config/keymap/commande/transport/banc
@@ -369,13 +410,14 @@ positions `25..35, 37..48, 49..60, 62..71` ; toutes les autres positions
 
 | Symptôme | Cause probable | Solution |
 |---|---|---|
-| `Clavicore Raw HID introuvable (VID=0xcafe, PID=0x4012, ...)` au lancement de `send`/`bench`/`status`/`monitor` | Clavicore éteint, câble débranché, ou mauvais port USB | Vérifier l'alimentation et le câble du Clavicore, rebrancher (`run` démarre même débranché et tente une reconnexion toutes les 1,0 s) |
+| `Clavicore Raw HID introuvable (VID=0xcafe, PID=0x4012, ...)` au lancement de `send`/`bench`/`status`/`monitor`, ou `[USB] Clavicore Raw HID indisponible: <raison>` pendant `run` | Clavicore éteint, câble débranché, mauvais port USB, ou sous Linux nœud `/dev/hidraw*` illisible | Vérifier l'alimentation et le câble du Clavicore, rebrancher (`run` démarre même débranché et tente une reconnexion toutes les 1,0 s) ; sous Linux, le transport bascule sur `/dev/hidraw*` (VID/PID + usage `0xFF60/0x0061` du descripteur, sinon unique interface VID/PID) — vérifier l'accès à ce nœud via la règle udev `99-clavicore.rules` ; détail de la raison avec `run --verbose` |
 | Touche qui « reste enfoncée » au Clavicore | Sortie de mode interrompue | Sortir du mode musique avec `ç` 350 ms (envoi systématique de `VIRT_RELEASE_ALL`), ou `send release-all` / `release-all` en console, ou `Ctrl+C` proprement, ou débrancher/rebrancher l'USB |
 | Erreur `... keycode connu du Clavicore (keycode.h) mais non assigné ... dans keymap.c` | Keycode défini dans `keycode.h` mais pas placé dans `keymap.c` (limite ADR-0033 v1 : positions `1..84` uniquement) | Placer le keycode dans `keymap.c` (scope `@clavicore`), ou attendre une extension du protocole Raw HID |
 | Désynchronisation des positions (touche inattendue) | Mauvaise correspondance `0..45 ↔ 1..84` | Suivre la procédure de la section 5 (`run --dry-run` + `inspect-keymap` + `monitor`), corriger `geometry.yaml`, puis `python -m pytest -v` |
 | `Alt+Tab`, `Win+L`, `Ctrl+...` ne passent pas en mode musique | — (comportement normal) | C'est la **soupape de sécurité** : tant que `Ctrl`, `Alt` ou `Win` est maintenu (testée via `GetAsyncKeyState`), le pont laisse passer toutes les touches. Ne maintenez pas de modificateur système en jouant |
 | Le pont « mange » des frappes hors mode musique | Ne devrait pas arriver | Hors mode musique, aucune touche n'est consommée. Vérifiez que vous n'êtes pas resté en mode musique (`status` / message `[MODE]`) ; `Ctrl+C` puis relancer `run` |
-| La console de `run` ne répond pas | `run` lancé sans terminal interactif, ou `--no-console` | Relancer `run` dans un terminal (PowerShell) interactif, sans `--no-console` |
+| La console de `run` ne répond pas | `run` lancé sans terminal interactif, ou `--no-console` | Relancer `run` dans un terminal (PowerShell) interactif, sans `--no-console` ; sous le lanceur Linux, utiliser le panneau « Console bridge » |
+| `capture clavier Linux indisponible : /dev/input illisible (permission refusée)` | L'utilisateur n'a pas accès aux périphériques d'entrée | `sudo usermod -aG input $USER` puis reconnexion (ou règle udev `TAG+="uaccess"`) ; le bridge reste actif sans capture. Le Raw HID, lui, passe par `/dev/hidraw*` (règle udev `99-clavicore.rules`), pas par `/dev/input` |
 | Cohabitation avec PuTTY ou un autre terminal | — | Le hook filtre les événements injectés (`LLKHF_INJECTED`) et l'auto-répétition : aucune boucle de réinjection. Hors mode musique tout passe normalement ; en mode musique, les 45 touches de jeu sont destinées au Clavicore |
 | `bench` bloqué à l'étape 4 | Attente d'une touche physique du Clavicore | Appuyez/relâchez une touche du Clavicore, ou relancez avec `--non-interactive` (étape 4 sautée) |
 
@@ -385,9 +427,9 @@ positions `25..35, 37..48, 49..60, 62..71` ; toutes les autres positions
 
 ```powershell
 cd bridge
-python -m pytest -v                  # 91 passed
-python -m ruff check src tests       # 152 erreurs préexistantes (code 1), non corrigées au 2026-12-20
-python -m mypy src                   # Success: no issues found in 11 source files
+python -m pytest -v                  # 150 passed (test de cohérence : 8 passed)
+python -m ruff check src tests       # erreurs préexistantes inchangées ; ruff OK sur les nouveaux fichiers
+python -m mypy src                   # Success: no issues found in 14 source files
 python -m compileall -q src tests    # OK
 $env:PYTHONPATH = "src"
 python -m clavicore_bridge inspect-keymap           # OK
@@ -396,17 +438,23 @@ python -m clavicore_bridge send t_glob_up --dry-run # OK
 python -m clavicore_bridge send cle_d re --dry-run  # OK
 ```
 
-Sous **Linux** (validé 2026-12-20), depuis `bridge/` :
+Sous **Linux** (validé 2026-12-21), depuis `bridge/` :
 
 ```bash
-python -m pytest -q                            # 91 passed
-python -m mypy src                             # 0 erreur
+python -m pytest -q                            # 150 passed (test de cohérence : 8 passed)
+python -m mypy src                             # 0 erreur (14 fichiers)
 PYTHONPATH=src python -m clavicore_bridge --help   # OK
+python3 launcher/clavicore_launcher.py         # lanceur graphique (voir lanceur.md)
+python3 scripts/install_desktop.py             # entrées .desktop, sans sudo (voir lanceur.md)
 ```
 
-La capture `WH_KEYBOARD_LL` de `run` (mode musique, `HOST_KBD`) reste
-**Windows uniquement** : `WinKeyboardHook` lève un `RuntimeError` explicite
-hors Windows.
+Sous Linux, la capture du mode musique passe par **evdev** (écoute passive,
+grab seulement en mode musique, `evdev` installé via `pip install -e
+'.[linux]'`, permission `input` requise) ; sans `evdev` ou sans permission,
+`run` reste actif et affiche un message clair sans capture. Sous Windows,
+`WH_KEYBOARD_LL` reste la capture de référence (`HOST_KBD` inclus) ; le tap
+court de `ç` (scan `0x2B` / HID `BACKSLASH`) est explicitement laissé passer
+dans tous les états.
 
 Avec le Clavicore branché, compléter par :
 

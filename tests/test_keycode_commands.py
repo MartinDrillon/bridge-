@@ -13,6 +13,7 @@ from clavicore_bridge.hid_transport import BridgeTransport
 from clavicore_bridge.key_mapper import KeyMapper
 from clavicore_bridge.keycode_commands import (
     ConsoleCommand,
+    ConsoleOptionError,
     KeycodeCommandError,
     execute_send,
     parse_console_line,
@@ -309,3 +310,10 @@ def test_parse_console_line(line, expected):
 def test_parse_console_line_rejects_malformed(line):
     with pytest.raises(KeycodeCommandError):
         parse_console_line(line)
+
+
+def test_parse_console_line_rejects_launcher_option():
+    with pytest.raises(ConsoleOptionError) as excinfo:
+        parse_console_line("--verbose")
+    assert "'--verbose' est une option du lanceur" in str(excinfo.value)
+    assert "pas une commande du bridge" in str(excinfo.value)

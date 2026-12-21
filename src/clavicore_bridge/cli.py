@@ -313,7 +313,8 @@ def cmd_status(args: argparse.Namespace) -> int:
             f"keymap={status.keymap_pos_count} virt={status.virt_held} phys={status.phys_held}"
         )
     finally:
-        transport.close()
+        # `status` est en lecture seule : n'envoie que GET_STATUS.
+        transport.close(release_on_close=False)
     return 0
 
 
@@ -451,7 +452,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--keymap", default=None)
     run.add_argument("--start-active", action="store_true")
     run.add_argument("--dry-run", action="store_true")
-    run.add_argument("--verbose", action="store_true")
+    run.add_argument(
+        "--verbose",
+        action="store_true",
+        help="journal détaillé préfixé [verbose] (clavier, mode, rapports)",
+    )
     run.add_argument(
         "--no-console",
         action="store_true",

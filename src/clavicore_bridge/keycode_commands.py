@@ -39,6 +39,10 @@ class KeycodeCommandError(Exception):
     """Cible/keycode inconnu ou commande console invalide."""
 
 
+class ConsoleOptionError(KeycodeCommandError):
+    """Option du lanceur (`--…`) saisie dans la console du bridge."""
+
+
 @dataclass(frozen=True)
 class ResolvedTarget:
     token: str
@@ -379,9 +383,16 @@ CONSOLE_HELP = (
 
 def parse_console_line(line: str) -> ConsoleCommand:
     """Parse une ligne de console interactive de `run`."""
-    tokens = line.strip().split()
+    stripped = line.strip()
+    tokens = stripped.split()
     if not tokens:
         return ConsoleCommand("noop")
+
+    if stripped.startswith("-"):
+        raise ConsoleOptionError(
+            f"{tokens[0]!r} est une option du lanceur (panneau Options), "
+            "pas une commande du bridge."
+        )
 
     first = tokens[0].lower()
     rest = tokens[1:]

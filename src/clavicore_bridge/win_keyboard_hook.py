@@ -38,6 +38,14 @@ VK_LWIN = 0x5B
 VK_RWIN = 0x5C
 VK_CONTROL = 0x11
 VK_MENU = 0x12
+VK_F23 = 0x86
+VK_F24 = 0x87
+
+# HID usage 0x31 (BACKSLASH, touche « ç » à l'appui bref en BÉPO) est traduit
+# par Windows en scan code PS/2 Set 1 0x2B (non étendu). Il ne fait jamais
+# partie des 45 codes HID de `music_layer` et doit toujours passer au système.
+BACKSLASH_SCANCODE = 0x2B
+BACKSLASH_KEY = (BACKSLASH_SCANCODE, False)
 
 MODIFIER_VKS = frozenset(
     {VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN, VK_CONTROL, VK_MENU}
@@ -97,12 +105,25 @@ class KeyboardFilterState:
             int(sentinels.exit_scancode),
             bool(sentinels.win_extended),
         )
-        self._scancode_to_itemx: Dict[Tuple[int, bool], int] = dict(
-            geometry.scancode_to_itemx
-        )
+        self._toggle_itemx = int(sentinels.itemx_pos)
+        self._enter_down = False
+        self._exit_down = False
+        # Garde défensive : jamais de BACKSLASH (ç) ni de la touche bascule
+        # (itemx 11) dans le mapping musical.
+        self._scancode_to_itemx: Dict[Tuple[int, bool], int] = {
+            key: itemx
+            for key, itemx in geometry.scancode_to_itemx.items()
+            if key[0] != BACKSLASH_SCANCODE and int(itemx) != self._toggle_itemx
+        }
 
     def set_music_active(self, active: bool) -> None:
-        self.music_active = bool(active)
+        new_state = bool(active)
+        if new_state != self.music_active:
+            self.music_active = new_state
+            # Resynchronisation : une relâche de sentinelle perdue ne doit pas
+            # bloquer la prochaine bascule.
+            self._enter_down = False
+            self._exit_down = False
 
     @property
     def safety_bypass(self) -> bool:
@@ -120,24 +141,42 @@ class KeyboardFilterState:
         extended = bool(flags & LLKHF_EXTENDED)
         key = (int(scan), extended)
 
+        # Garde explicite de pass-through pour le tap court de ç (HID BACKSLASH
+        # 0x31 / scan 0x2B) dans tous les états (hors mode et en mode musique),
+        # quel que soit le flag extended rapporté par le pilote.
+        if int(scan) == BACKSLASH_SCANCODE:
+            return FilterResult(consume=False)
+
         if vk in MODIFIER_VKS:
             if pressed:
                 self._mods_down.add(vk)
             else:
                 self._mods_down.discard(vk)
 
-        if key == self._enter_key:
+        is_enter = key == self._enter_key or int(vk) == VK_F24
+        if is_enter:
             mode_change = None
-            if pressed and not self.music_active:
-                self.music_active = True
-                mode_change = ModeChangeEvent(music_active=True)
+            if not pressed:
+                self._enter_down = False
+            elif not self._enter_down:
+                self._enter_down = True
+                if not self.music_active:
+                    self.music_active = True
+                    self._exit_down = False
+                    mode_change = ModeChangeEvent(music_active=True)
             return FilterResult(consume=True, mode_change=mode_change)
 
-        if key == self._exit_key:
+        is_exit = key == self._exit_key or int(vk) == VK_F23
+        if is_exit:
             mode_change = None
-            if pressed and self.music_active:
-                self.music_active = False
-                mode_change = ModeChangeEvent(music_active=False)
+            if not pressed:
+                self._exit_down = False
+            elif not self._exit_down:
+                self._exit_down = True
+                if self.music_active:
+                    self.music_active = False
+                    self._enter_down = False
+                    mode_change = ModeChangeEvent(music_active=False)
             return FilterResult(consume=True, mode_change=mode_change)
 
         if not self.music_active:
@@ -148,7 +187,7 @@ class KeyboardFilterState:
             return FilterResult(consume=False)
 
         itemx_pos = self._scancode_to_itemx.get(key)
-        if itemx_pos is None:
+        if itemx_pos is None or itemx_pos == self._toggle_itemx:
             return FilterResult(consume=False)
 
         return FilterResult(

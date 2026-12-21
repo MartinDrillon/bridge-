@@ -9,6 +9,9 @@ description = "Compagnon PC Windows reliant iteMX2 (ZMK) et Clavicore (Raw HID, 
 requires-python = ">=3.11"
 dependencies = ["hidapi", "PyYAML"]
 
+[project.optional-dependencies]
+linux = ["evdev>=1.6"]
+
 [project.scripts]
 clavicore-bridge = "clavicore_bridge.cli:main"
 

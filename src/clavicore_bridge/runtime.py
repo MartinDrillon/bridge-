@@ -14,12 +14,14 @@ from .hid_transport import BridgeTransport, ClavicoreHidTransport, TransportErro
 from .key_mapper import KeyMapper
 from .keycode_commands import (
     CONSOLE_HELP,
+    ConsoleOptionError,
     KeycodeCommandError,
     execute_send,
     format_keycodes,
     parse_console_line,
 )
 from .keymap_parser import KeymapTable, parse_keycode_catalog
+from .linux_keyboard_hook import EvdevKeyboardHook, LinuxKeyboardFilterState
 from .protocol import (
     MAX_PAIRS,
     KeyEvent,
@@ -101,6 +103,51 @@ def describe_protocol_error(message: ProtocolErrorMessage) -> str:
     )
 
 
+FilterState = KeyboardFilterState | LinuxKeyboardFilterState
+
+
+class _NoopKeyboardHook:
+    """Hook inactif sur plateforme non prise en charge."""
+
+    def __init__(self, filter_state: Any, event_queue: Any) -> None:
+        self.filter_state = filter_state
+        self.event_queue = event_queue
+        self.status_message: str | None = (
+            "[info] capture clavier indisponible sur cette plateforme "
+            "(bridge actif sans capture)"
+        )
+
+    def start(self) -> None:
+        return None
+
+    def stop(self) -> None:
+        return None
+
+
+def make_filter_state(
+    geometry: GeometryTable, *, start_active: bool = False
+) -> FilterState:
+    if sys.platform.startswith("linux"):
+        return LinuxKeyboardFilterState(geometry, start_active=start_active)
+    return KeyboardFilterState(geometry, start_active=start_active)
+
+
+def make_keyboard_hook(
+    filter_state: Any,
+    event_queue: Any,
+    *,
+    out: Callable[[str], None] | None = None,
+    verbose: bool = False,
+) -> Any:
+    if sys.platform == "win32":
+        return WinKeyboardHook(filter_state, event_queue)
+    if sys.platform.startswith("linux"):
+        return EvdevKeyboardHook(
+            filter_state, event_queue, out=out, verbose=verbose
+        )
+    return _NoopKeyboardHook(filter_state, event_queue)
+
+
 class BridgeRuntime:
     def __init__(
         self,
@@ -110,7 +157,7 @@ class BridgeRuntime:
         keymap: KeymapTable,
         *,
         options: Optional[RuntimeOptions] = None,
-        filter_state: Optional[KeyboardFilterState] = None,
+        filter_state: Optional[FilterState] = None,
         event_queue: Optional["queue.SimpleQueue[Any]"] = None,
         catalog: Optional[AbstractSet[str]] = None,
         out: Callable[[str], None] = print,
@@ -120,8 +167,12 @@ class BridgeRuntime:
         self.mapper = mapper
         self.keymap = keymap
         self.options = options or RuntimeOptions()
-        self.filter_state = filter_state or KeyboardFilterState(
-            geometry, start_active=self.options.start_active
+        self.filter_state: FilterState = (
+            filter_state
+            if filter_state is not None
+            else make_filter_state(
+                geometry, start_active=self.options.start_active
+            )
         )
         self.event_queue: "queue.SimpleQueue[Any]" = event_queue or queue.SimpleQueue()
         self.catalog: AbstractSet[str] = (
@@ -130,13 +181,26 @@ class BridgeRuntime:
         self.out = out
         self._usb_connected = False
         self._last_reconnect_attempt = 0.0
+        self._last_usb_error: Optional[str] = None
         self._console_stop = threading.Event()
         self._console_thread: Optional[threading.Thread] = None
+
+    # --- Journal détaillé -------------------------------------------------
+    def _verbose(self, message: str) -> None:
+        if self.options.verbose:
+            self.out(f"[verbose] {message}")
 
     # --- Envoi -----------------------------------------------------------
     def send_events(self, events: Sequence[KeyEvent]) -> None:
         if not events:
             return
+        self._verbose(
+            "envoi virtuel: "
+            + ", ".join(
+                f"{'press' if event.pressed else 'release'} pos {event.position}"
+                for event in events
+            )
+        )
         if self.options.dry_run:
             for event in events:
                 state = "press" if event.pressed else "release"
@@ -150,10 +214,15 @@ class BridgeRuntime:
     # --- Console interactive --------------------------------------------
     def execute_console_line(self, line: str) -> None:
         """Traite une ligne de console sans jamais faire tomber la boucle."""
+        self._verbose(f"console <- {line!r}")
         try:
             command = parse_console_line(line)
             self._run_console_command(command.name, command.args, command.repeat)
+        except ConsoleOptionError as exc:
+            self._verbose(f"console option refusée: {exc}")
+            self.out(f"[console] {exc}")
         except (KeycodeCommandError, TransportError) as exc:
+            self._verbose(f"console erreur: {exc}")
             self.out(f"[console] erreur: {exc}")
 
     def _run_console_command(
@@ -299,6 +368,9 @@ class BridgeRuntime:
 
     # --- Transitions de mode --------------------------------------------
     def _handle_mode_change(self, event: ModeChangeEvent) -> None:
+        self._verbose(
+            f"transition mode musique -> {'ON' if event.music_active else 'OFF'}"
+        )
         if event.music_active:
             self.out("[MODE] MUSIC ACTIVE (iteMX2 -> Clavicore)")
             return
@@ -317,8 +389,31 @@ class BridgeRuntime:
         was_connected = self._usb_connected
         self._usb_connected = False
         self.mapper.release_all()
+        self._verbose("USB déconnecté (purge locale des positions tenues)")
         if was_connected:
             self.out("[USB] Clavicore déconnecté, attente reconnexion...")
+
+    def _report_usb_unavailable(self, reason: str) -> None:
+        detail = reason.strip() or "raison inconnue"
+        if detail == self._last_usb_error:
+            return
+        self._last_usb_error = detail
+        self.out(f"[USB] Clavicore Raw HID indisponible: {detail}")
+        self._verbose(f"USB échec ouverture/reconnexion: {detail}")
+
+    def _open_initial(self) -> None:
+        if self.options.dry_run:
+            return
+        try:
+            self.transport.open()
+        except TransportError as exc:
+            self._usb_connected = False
+            self._report_usb_unavailable(str(exc))
+            return
+        self._usb_connected = True
+        self._last_usb_error = None
+        self._verbose("USB ouvert")
+        self.out("[USB] Clavicore connecté")
 
     def _try_reconnect(self) -> None:
         if self.options.dry_run or self._usb_connected:
@@ -329,14 +424,18 @@ class BridgeRuntime:
         self._last_reconnect_attempt = now
         try:
             self.transport.open()
-        except TransportError:
+        except TransportError as exc:
+            self._report_usb_unavailable(str(exc))
             return
         self._usb_connected = True
+        self._last_usb_error = None
+        self._verbose("USB reconnecté, GET_STATUS envoyé")
         self.out("[USB] Clavicore reconnecté")
         try:
             self.transport.send_report(encode_get_status())
-        except TransportError:
+        except TransportError as exc:
             self._usb_connected = False
+            self._report_usb_unavailable(str(exc))
 
     # --- Boucle ----------------------------------------------------------
     def _drain_events(self) -> None:
@@ -352,8 +451,14 @@ class BridgeRuntime:
                 self._handle_mode_change(item)
                 continue
             if not isinstance(item, KeyboardEvent):
+                self._verbose(f"événement ignoré: {type(item).__name__}")
                 continue
+            self._verbose(
+                f"clavier itemx={item.itemx_pos} "
+                f"{'appui' if item.pressed else 'relâche'}"
+            )
             if not self.options.dry_run and not self._usb_connected:
+                self._verbose("clavier ignoré : USB déconnecté")
                 continue  # USB coupé : on ignore les appuis (moteur déjà purgé)
             self.send_events(self.mapper.handle_event(item.itemx_pos, item.pressed))
 
@@ -363,6 +468,7 @@ class BridgeRuntime:
         report = self.transport.read_report(timeout_ms=10)
         if report is None:
             return
+        self._verbose(f"rapport IN ({len(report)} o): {report.hex(' ')}")
         try:
             message = decode_in_report(report)
         except ProtocolError as exc:
@@ -383,21 +489,29 @@ class BridgeRuntime:
             self._handle_disconnect()
 
     def run(self) -> None:
-        hook = WinKeyboardHook(self.filter_state, self.event_queue)
-        if not self.options.dry_run:
-            try:
-                self.transport.open()
-                self._usb_connected = True
-            except TransportError:
-                self._usb_connected = False
+        hook = make_keyboard_hook(
+            self.filter_state,
+            self.event_queue,
+            out=self.out,
+            verbose=self.options.verbose,
+        )
+        self._open_initial()
+        self._verbose(
+            f"options runtime: dry_run={self.options.dry_run} "
+            f"verbose={self.options.verbose} "
+            f"console={self.options.enable_console}"
+        )
         self.out(
             "Bridge actif: "
             f"music={'ON' if self.filter_state.music_active else 'OFF'} "
             f"dry_run={self.options.dry_run} (Ctrl+C pour quitter)"
         )
         self._start_console()
-        hook.start()
         try:
+            hook.start()
+            status_message = getattr(hook, "status_message", None)
+            if status_message:
+                self.out(status_message)
             while True:
                 if not self.options.dry_run and not self._usb_connected:
                     self._try_reconnect()
